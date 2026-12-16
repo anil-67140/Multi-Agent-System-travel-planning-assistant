@@ -535,7 +535,7 @@ def _itinerary_brief(
         if activities:
             lines.append(f"Total activities budget for the party: {activities}")
     if state.get("feedback"):
-        lines.append("Traveller feedback to apply: " + state["feedback"][:500])
+        lines.append("Traveller feedback to apply: " + (state.get("feedback") or "")[:500])
     if previous:
         lines.append(f"Previous attempt (JSON):\n{previous}\nProblems to fix:\n{issues_text}")
     return wrap_untrusted("\n".join(lines), "trip_brief", limit=6000)

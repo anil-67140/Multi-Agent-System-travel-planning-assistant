@@ -7,15 +7,24 @@ different priorities so the traveller can see real trade-offs.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from itertools import product
+from typing import TypeVar
 
 from tripmate.domain.money import Money
 from tripmate.optimizer.pareto import pareto_front
 from tripmate.schemas.plan import BundleLabel, PlanBundle
 from tripmate.schemas.search import Cabin, FlightOption, HotelOption
 from tripmate.schemas.trip import TravelStyle
+
+_T = TypeVar("_T")
+
+
+def _or_none(items: Sequence[_T]) -> Sequence[_T | None]:
+    """[a, b] -> [a, b]; [] -> [None], so a bundle can exist without a flight or without a hotel."""
+    return items if items else [None]
 
 
 @dataclass(frozen=True)
@@ -127,7 +136,7 @@ def optimize(
             travel_minutes=f.duration_minutes if f else 0,
             quality=((flight_quality(f) if f else 0.5) + (hotel_quality(h) if h else 0.5)) / 2,
         )
-        for f, h in product(flights or [None], hotels or [None])
+        for f, h in product(_or_none(flights), _or_none(hotels))
     ]
 
     front = pareto_front(candidates, lambda c: (float(c.cost), c.travel_minutes, -c.quality))

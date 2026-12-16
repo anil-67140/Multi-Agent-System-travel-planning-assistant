@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
 from tripmate import __version__
 from tripmate.api.errors import install_error_handlers
@@ -44,6 +45,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         redoc_url=None,
         openapi_url=None if settings.is_production else "/openapi.json",
     )
+    if container is not None:
+        app.state.container = container  # available even when the lifespan is not run
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
@@ -71,10 +74,20 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     app.add_middleware(RequestContextMiddleware, on_request=on_request)
 
     # Optional UI mounted into the same process (separate deployment is also supported).
+    _ui_mounted = False
     try:
         from tripmate.ui.gradio_app import mount_ui
 
         mount_ui(app, api_base_url=None)
+        _ui_mounted = True
     except ImportError:  # gradio not installed: API-only
         pass
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        """The UI lives at /ui/. Without this, opening the bare host shows a confusing 404."""
+        if _ui_mounted:
+            return RedirectResponse("/ui/")
+        return RedirectResponse("/healthz" if settings.is_production else "/docs")
+
     return app

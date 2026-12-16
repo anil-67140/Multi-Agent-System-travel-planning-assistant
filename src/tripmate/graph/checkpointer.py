@@ -36,7 +36,7 @@ async def open_checkpointer(postgres_url: str | None) -> AsyncIterator[Any]:
     )
     await pool.open()
     try:
-        saver = AsyncPostgresSaver(pool)
+        saver = AsyncPostgresSaver(pool)  # type: ignore[arg-type]
         await saver.setup()  # idempotent: creates/migrates checkpoint tables
         yield saver
     finally:

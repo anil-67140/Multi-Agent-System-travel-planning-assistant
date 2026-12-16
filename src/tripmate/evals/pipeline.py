@@ -20,7 +20,7 @@ _ADDITIVE = ("tool_errors", "sources", "notes")
 
 def _merge(state: PlanState, update: dict[str, Any]) -> None:
     for k, v in update.items():
-        state[k] = [*state.get(k, []), *v] if k in _ADDITIVE else v  # type: ignore[literal-required]
+        state[k] = [*state.get(k, []), *v] if k in _ADDITIVE else v  # type: ignore[literal-required, misc]
 
 
 async def run_pipeline(state: PlanState, deps: Deps, on_trip: Any = None) -> PlanState:

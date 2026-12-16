@@ -119,7 +119,7 @@ class LiteLLMGateway(BaseGateway):
                 self._router = router
             else:
                 import litellm
-                from litellm import Router
+                from litellm.router import Router
 
                 litellm.drop_params = True  # e.g. reasoning_effort is not valid for Gemini
                 self._router = Router(

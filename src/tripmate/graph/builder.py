@@ -44,7 +44,7 @@ def human_approval(state: PlanState) -> dict[str, Any]:
 
 
 def build_graph(deps: Deps, checkpointer: Any) -> Any:
-    g: StateGraph = StateGraph(PlanState)
+    g: Any = StateGraph(PlanState)  # langgraph's generics are not worth spelling out here
 
     def bind(fn: NodeFn) -> Callable[[PlanState], Awaitable[dict[str, Any]]]:
         async def node(state: PlanState) -> dict[str, Any]:

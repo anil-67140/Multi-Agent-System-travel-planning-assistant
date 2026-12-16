@@ -47,7 +47,7 @@ class Api:
 def build_ui(api_base: str) -> gr.Blocks:
     api = Api(api_base)
 
-    with gr.Blocks(title="TripMate", theme=gr.themes.Soft()) as demo:
+    with gr.Blocks(title="TripMate") as demo:
         token = gr.State(None)
         plan_id = gr.State(None)
         version = gr.State(None)
@@ -310,11 +310,12 @@ def build_ui(api_base: str) -> gr.Blocks:
 
 def mount_ui(app: Any, api_base_url: str | None) -> None:
     base = api_base_url or os.environ.get("TRIPMATE_UI_API_URL", "http://127.0.0.1:8000")
-    gr.mount_gradio_app(app, build_ui(base), path="/ui")
+    gr.mount_gradio_app(app, build_ui(base), path="/ui", theme=gr.themes.Soft())
 
 
 def main() -> None:  # python -m tripmate.ui.gradio_app  (stand-alone UI against any API)
     build_ui(os.environ.get("TRIPMATE_UI_API_URL", "http://127.0.0.1:8000")).queue().launch(
+        theme=gr.themes.Soft(),
         server_name="0.0.0.0",  # noqa: S104 - container deployment binds all interfaces
         server_port=int(os.environ.get("PORT", "7860")),
     )

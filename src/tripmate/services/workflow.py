@@ -6,7 +6,7 @@ double so service logic is verified without LangGraph.
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from tripmate.graph.state import PlanState
 
@@ -50,4 +50,4 @@ class LangGraphWorkflow:
 
     async def snapshot(self, thread_id: str) -> PlanState | None:
         state = await self._graph.aget_state(self._cfg(thread_id))
-        return dict(state.values) if state and state.values else None
+        return cast(PlanState, dict(state.values)) if state and state.values else None

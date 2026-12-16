@@ -43,19 +43,32 @@ flowchart LR
 
 ## Quick start
 
-```bash
-cp .env.example .env            # add GROQ_API_KEY and/or GEMINI_API_KEY (free)
-docker compose up --build       # Postgres + Redis + API + 2 workers
-# UI:  http://localhost:8000/ui      API docs: http://localhost:8000/docs
-```
-
-Without Docker (SQLite + in-memory checkpoints, single process):
+You need Python 3.12+ and one free key from [Groq](https://console.groq.com) or [Google AI Studio](https://aistudio.google.com).
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev,scale,observability]"
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\\Scripts\\activate
+pip install -e ".[dev,sqlite]"
+export GROQ_API_KEY=...                                # or GEMINI_API_KEY (Windows: set GROQ_API_KEY=...)
 tripmate-api
 ```
+
+Open <http://localhost:8000> (redirects to the UI at `/ui/`). Interactive API docs: `/docs`.
+Dev mode uses SQLite and in-memory checkpoints in a single process, with no extra services.
+
+Full stack (Postgres checkpoints + Redis queue + 2 workers):
+
+```bash
+cp .env.example .env            # add GROQ_API_KEY and/or GEMINI_API_KEY
+docker compose up --build
+```
+
+### Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `404` on `GET /` in the logs | Fixed: `/` now redirects to `/ui/`. Older versions only served `/ui/`. |
+| Plan ends in `failed` immediately | No reachable LLM. Check `GROQ_API_KEY` / `GEMINI_API_KEY` and outbound network access. |
+| `using in-memory checkpoints` warning | Expected in dev. Set `TRIPMATE_CHECKPOINT_POSTGRES_URL` for durable approvals. |
 
 ```bash
 make test      # unit, workflow, service, API, contract, failure-path tests with coverage

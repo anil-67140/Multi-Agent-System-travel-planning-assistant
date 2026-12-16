@@ -6,6 +6,8 @@ Mapping between ORM rows and the pydantic ``*Record`` types happens here only.
 
 from __future__ import annotations
 
+import asyncio
+import random
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -130,6 +132,9 @@ def _coerce(name: str, value: Any) -> Any:
 class SqlRepository:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._s = sessions
+        # Serialises seq allocation inside this process; the unique (plan_id, seq) constraint
+        # plus the retry loop below still protect against other workers/replicas.
+        self._event_lock = asyncio.Lock()
 
     # users ------------------------------------------------------------------
     async def create_user(self, email: str, password_hash: str) -> UserRecord:
@@ -257,11 +262,13 @@ class SqlRepository:
                 .options(selectinload(m.Plan.versions), selectinload(m.Plan.sources))
             )
             rows = (await s.execute(stmt)).scalars()
+
+            def last_seen(r: m.Plan) -> datetime | None:
+                return _aware(r.heartbeat_at) or _aware(r.updated_at)
+
             return [
-                _plan(r)
-                for r in rows
-                if (_aware(r.heartbeat_at) or _aware(r.updated_at)) < older_than
-            ]  # type: ignore[operator]
+                _plan(r) for r in rows if (seen := last_seen(r)) is not None and seen < older_than
+            ]
 
     async def add_version(
         self, plan_id: str, version: int, itinerary: dict, feedback: str | None
@@ -342,9 +349,9 @@ class SqlRepository:
     ) -> EventRecord:
         # seq is allocated inside the transaction; the unique (plan_id, seq) constraint plus a retry
         # makes concurrent emitters (parallel graph nodes) safe.
-        for _ in range(5):
+        for attempt in range(25):
             try:
-                async with self._s() as s, s.begin():
+                async with self._event_lock, self._s() as s, s.begin():
                     last = (
                         await s.execute(
                             select(func.max(m.RunEvent.seq)).where(m.RunEvent.plan_id == plan_id)
@@ -371,7 +378,8 @@ class SqlRepository:
                         created_at=_aware(row.created_at),
                     )  # type: ignore[arg-type]
             except IntegrityError:
-                continue
+                # Lost the race for this seq: back off briefly (jittered) and re-read MAX(seq).
+                await asyncio.sleep(random.uniform(0, 0.005 * (attempt + 1)))  # noqa: S311
         raise ConflictError("Could not record progress event.")
 
     async def events_after(
