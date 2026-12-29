@@ -5,7 +5,8 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /src
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip wheel --wheel-dir /wheels ".[scale,observability]"
+RUN pip wheel --wheel-dir /wheels ".[scale,observability,sqlite]"
+# RUN pip wheel --wheel-dir /wheels ".[scale,observability]"
 
 # ---- runtime ----
 FROM python:3.12-slim AS runtime

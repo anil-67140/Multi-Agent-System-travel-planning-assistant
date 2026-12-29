@@ -1,62 +1,42 @@
 # Architecture
 
-## Layers (dependencies point downward)
+[← Back to README](../README.md)
 
+```mermaid
+flowchart TB
+    UI[Gradio UI] -->|HTTP and JWT| API[FastAPI]
+    API --> SVC[PlanService]
+    SVC -->|enqueue| Q[(Queue<br/>in-process or Redis)]
+    Q --> W[Worker]
+    W --> G{{LangGraph workflow}}
+    G --> LLM[LiteLLM gateway]
+    G --> TB[Toolbelt]
+    TB --> EXT[(Weather, rates,<br/>web search, flight estimator)]
+    LLM --> M[(Groq and Gemini)]
+    SVC --> DB[(Database)]
+    G --> CP[(Checkpoints)]
 ```
-api/ ui/ jobs/           transport: HTTP, Gradio, queue consumers
-services/                use cases: PlanService (state machine, idempotency, ownership)
-graph/ agents/           orchestration: LangGraph topology, node functions
-llm/ providers/          adapters: LiteLLM gateway, Open-Meteo, FX, Tavily, estimator
-optimizer/ validation/   pure logic: Pareto, budget math, travel-data validators
-resilience/              pure infrastructure patterns: retry, breaker, bulkhead, cache, rate limit
-schemas/ domain/         pure model: Money, FxRates, TripRequest, Itinerary, SourceRef
-```
 
-`schemas/`, `domain/`, `validation/`, `optimizer/`, `resilience/`, `agents/` and `services/` import no web, DB or
-LangGraph framework, so ~390 tests run in under two seconds with no network.
+## Layers
 
-## Workflow
+Dependencies point downward.
 
-State is a `TypedDict` of JSON-compatible dicts (checkpoint-safe). Parallel nodes write disjoint keys; the
-shared lists (`tool_errors`, `sources`, `notes`) use an additive reducer. The `human_approval` node contains only
-`interrupt()`, because LangGraph re-executes an interrupted node from its first line on resume.
+| Layer | Responsibility |
+|---|---|
+| `api/`, `ui/`, `jobs/` | HTTP, Gradio, queue consumers |
+| `services/` | Use cases: state machine, idempotency, ownership |
+| `graph/`, `agents/` | Workflow topology and node functions |
+| `llm/`, `providers/` | Adapters for models and external data |
+| `optimizer/`, `validation/` | Pure logic: ranking, budget, checks |
+| `resilience/` | Retry, breaker, bulkhead, cache, rate limit |
+| `schemas/`, `domain/` | Models such as Money and TripRequest |
 
-A plan has many *runs*. `thread_id = "{plan_id}:{run_no}"`. Editing constraints, picking an alternative or retrying
-starts a new run rather than mutating a checkpoint, so history is never rewritten and a thread is never restarted.
+The pure layers import no web, database or workflow framework, so most tests run in seconds without a network.
 
-## Plan lifecycle
+## Design choices
 
-`queued -> running -> awaiting_approval -> (running -> awaiting_approval)* -> completed`,
-with `needs_clarification`, `blocked`, `failed` as side exits. `decide()` flips the plan to `running` before the
-resume job is queued, so a second click is rejected, and the approval row is unique on `(plan_id, Idempotency-Key)`.
-
-## Data honesty
-
-Every figure carries a `SourceRef` (`live | cached | estimate | llm_knowledge`, retrieved-at, URL). The budget is
-computed by code, never by the model; the model only writes prose and activity suggestions, and its output must
-pass `validate_itinerary` (overlaps, day count, dates, pace, meals, currency, arrival buffer, weather) or it is sent
-back with the error list (bounded repairs).
-
-## Evaluation
-
-Offline mode replays each case's *ground-truth extraction* through the real pipeline with a reference planner. That
-measures the system around the model (resolution, validation, optimisation, budget, scoring) deterministically,
-for free, in CI. Quality score (0-100) = constraints 30, budget 15, interests 15, pacing 10, variety 10, meals 10,
-weather 5, cost realism 5. The gate fails on a lower pass rate, a lower mean (tolerance 2 points) or any case
-regressing more than 2 points. Measuring the *live* model (extraction accuracy, itinerary quality) is the next
-step: the cases already carry the expectations; only a live runner is missing.
-
-## Scaling
-
-The API is stateless. Work goes through a queue; with `TRIPMATE_QUEUE_BACKEND=arq` any number of worker containers
-consume it (jobs are idempotent, ARQ job ids dedupe). SSE reads events from the database by `seq`, so any replica
-can serve any stream and `Last-Event-ID` resumes after a drop. Rate limits and the cache move to Redis when
-`TRIPMATE_REDIS_URL` is set. The LLM bulkhead bounds in-flight model calls per process; free-tier quota is the
-real ceiling, which is why overload sheds with a 503 instead of queueing without limit.
-
-## Known limitations (deliberate, documented)
-
-* No free real-time flight-price API exists; flights are distance-based estimates behind a `FlightProvider` protocol.
-* Hotels depend on Tavily (free tier) to find real prices; without a key only labelled regional averages are shown.
-* The in-process queue loses queued jobs on restart (stale runs are failed by recovery); use ARQ for durability.
-* Offline evals do not measure model quality.
+- **Code does the arithmetic.** Model output is validated and never trusted for totals.
+- **Parallel nodes write separate keys.** Shared lists are merged by a reducer.
+- **The approval node only interrupts.** LangGraph re-runs an interrupted node on resume, so it has no side effects.
+- **Each edit starts a new run.** The thread id is `plan_id:run_no`, so history is never rewritten.
+- **The API keeps no session state.** Progress is stored in the database and streamed with server-sent events.

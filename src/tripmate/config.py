@@ -90,7 +90,13 @@ class Settings(BaseSettings):
     @property
     def langfuse_enabled(self) -> bool:
         return bool(self.langfuse_public_key and self.langfuse_secret_key)
-
+    
+    @field_validator("database_url")
+    @classmethod
+    def _driver(cls, v: str) -> str:
+        if v.startswith(("postgres://", "postgresql://")):
+            return "postgresql+psycopg://" + v.split("://", 1)[1]
+        return v
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
         if self.is_production:
